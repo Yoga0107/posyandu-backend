@@ -1,0 +1,9 @@
+node_modules/
+.env
+uploads/photos/*.jpg
+uploads/photos/*.png
+uploads/photos/*.webp
+logs/
+*.log
+.DS_Store
+coverage/
