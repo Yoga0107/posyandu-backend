@@ -7,36 +7,49 @@ exports.getAll = async (req, res, next) => {
     const { jadwal_id, warga_id, page = 1, limit = 20 } = req.query;
     const offset = (page - 1) * limit;
 
-    let q = db('kunjungan as k')
-      .join('warga as w',           'k.warga_id',   'w.id')
-      .join('users as u',           'w.user_id',    'u.id')
-      .join('jadwal_kegiatan as j', 'k.jadwal_id',  'j.id')
+    // ─── Fungsi untuk menerapkan filter yang sama di kedua query ───
+    const applyFilters = (q) => {
+      if (jadwal_id) q = q.where('k.jadwal_id', jadwal_id);
+      if (warga_id)  q = q.where('k.warga_id', warga_id);
+      if (req.user.role === 'warga') q = q.where('w.user_id', req.user.id);
+      return q;
+    };
+
+    const baseJoins = () => db('kunjungan as k')
+      .join('warga as w',           'k.warga_id',    'w.id')
+      .join('users as u',           'w.user_id',     'u.id')
+      .join('jadwal_kegiatan as j', 'k.jadwal_id',   'j.id')
       .join('users as kdr',         'k.dicatat_oleh','kdr.id')
       .leftJoin('pemeriksaan_balita as pb',   'pb.kunjungan_id', 'k.id')
-      .leftJoin('pemeriksaan_posbindu as pp', 'pp.kunjungan_id', 'k.id')
-      .select(
-        'k.*',
+      .leftJoin('pemeriksaan_posbindu as pp', 'pp.kunjungan_id', 'k.id');
+
+    // ─── COUNT — terpisah ───
+    const [{ count }] = await applyFilters(
+      baseJoins().countDistinct('k.id as count')
+    );
+
+    // ─── DATA ───
+    const data = await applyFilters(
+      baseJoins().select(
+        'k.id', 'k.warga_id', 'k.jadwal_id', 'k.dicatat_oleh',
+        'k.waktu_checkin', 'k.status_pmt', 'k.waktu_pmt',
+        'k.created_at', 'k.updated_at',
         'u.nama as nama_warga', 'w.kategori', 'w.tanggal_lahir',
         'j.tanggal as tanggal_jadwal', 'j.jenis_kegiatan',
         'kdr.nama as nama_kader',
-        // Status pemeriksaan
         db.raw('CASE WHEN pb.id IS NOT NULL THEN true ELSE false END AS sudah_diperiksa_balita'),
         db.raw('CASE WHEN pp.id IS NOT NULL THEN true ELSE false END AS sudah_diperiksa_posbindu'),
         'pb.berat_badan_kg as bb', 'pb.tinggi_badan_cm as tb', 'pb.status_gizi',
         'pp.tensi_sistol', 'pp.tensi_diastol', 'pp.status_tensi'
-      );
+      )
+    ).orderBy('k.waktu_checkin', 'desc').limit(limit).offset(offset);
 
-    if (jadwal_id) q = q.where('k.jadwal_id', jadwal_id);
-    if (warga_id)  q = q.where('k.warga_id', warga_id);
-    if (req.user.role === 'warga') {
-      // Warga hanya lihat kunjungannya sendiri
-      q = q.where('w.user_id', req.user.id);
-    }
-
-    const [{ count }] = await q.clone().count('k.id as count');
-    const data = await q.orderBy('k.waktu_checkin', 'desc').limit(limit).offset(offset);
-
-    return res_.paginated(res, data, { total: parseInt(count), page: +page, limit: +limit, totalPages: Math.ceil(count / limit) });
+    return res_.paginated(res, data, {
+      total: parseInt(count),
+      page: +page,
+      limit: +limit,
+      totalPages: Math.ceil(parseInt(count) / limit),
+    });
   } catch (e) { next(e); }
 };
 

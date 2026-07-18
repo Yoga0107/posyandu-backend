@@ -8,8 +8,11 @@ exports.getAll = async (req, res, next) => {
   try {
     const { jenis, bulan, tahun, upcoming } = req.query;
 
+    // FIX #1: pakai leftJoin, bukan join (inner join).
+    // Kalau dibuat_oleh tidak match ke users.id (null, tipe beda, user terhapus, dll),
+    // inner join akan MENGHILANGKAN baris jadwal itu sepenuhnya dari hasil.
     let q = db('jadwal_kegiatan as j')
-      .join('users as u', 'j.dibuat_oleh', 'u.id')
+      .leftJoin('users as u', 'j.dibuat_oleh', 'u.id')
       .select('j.*', 'u.nama as nama_pembuat')
       .leftJoin(
         db('menu_pmt').select('jadwal_id', db.raw('COUNT(*) as jumlah_menu')).groupBy('jadwal_id').as('mp'),
@@ -20,9 +23,17 @@ exports.getAll = async (req, res, next) => {
     if (jenis)   q = q.where('j.jenis_kegiatan', jenis);
     if (bulan)   q = q.whereRaw(`EXTRACT(MONTH FROM j.tanggal) = ?`, [bulan]);
     if (tahun)   q = q.whereRaw(`EXTRACT(YEAR FROM j.tanggal) = ?`, [tahun]);
-    if (upcoming === 'true') q = q.where('j.tanggal', '>=', db.raw('CURRENT_DATE'));
+
+    // FIX #2: bandingkan hanya bagian DATE, aman terhadap kolom timestamp + timezone.
+    if (upcoming === 'true') {
+      q = q.whereRaw(`j.tanggal::date >= CURRENT_DATE`);
+    }
 
     const data = await q.orderBy('j.tanggal', upcoming === 'true' ? 'asc' : 'desc');
+
+    // Log sementara untuk memastikan diagnosis, boleh dihapus setelah beres
+    console.log(`[GET /api/jadwal] query=${JSON.stringify(req.query)} -> ${data.length} baris`);
+
     return res_.success(res, data);
   } catch (e) { next(e); }
 };
@@ -31,7 +42,7 @@ exports.getAll = async (req, res, next) => {
 exports.getById = async (req, res, next) => {
   try {
     const jadwal = await db('jadwal_kegiatan as j')
-      .join('users as u', 'j.dibuat_oleh', 'u.id')
+      .leftJoin('users as u', 'j.dibuat_oleh', 'u.id')
       .select('j.*', 'u.nama as nama_pembuat')
       .where('j.id', req.params.id).first();
 
@@ -39,7 +50,6 @@ exports.getById = async (req, res, next) => {
 
     const menu = await db('menu_pmt').where({ jadwal_id: req.params.id });
 
-    // Statistik kunjungan untuk jadwal ini (kalau sudah lewat)
     const [stats] = await db('kunjungan')
       .where({ jadwal_id: req.params.id })
       .select(
@@ -59,12 +69,14 @@ exports.create = async (req, res, next) => {
       return res_.error(res, 'Tanggal, jam, lokasi, dan jenis kegiatan wajib diisi', 400);
     }
 
+    // Log sementara untuk memastikan req.user.id valid saat create
+    console.log('[POST /api/jadwal] req.user =', req.user, '| body.tanggal =', tanggal);
+
     const [jadwal] = await db('jadwal_kegiatan').insert({
       tanggal, jam, lokasi, jenis_kegiatan, keterangan,
       dibuat_oleh: req.user.id,
     }).returning('*');
 
-    // Insert menu PMT jika ada
     if (menu_pmt && Array.isArray(menu_pmt) && menu_pmt.length > 0) {
       await db('menu_pmt').insert(
         menu_pmt.map(m => ({ jadwal_id: jadwal.id, nama_menu: m.nama_menu, deskripsi: m.deskripsi }))
@@ -93,7 +105,6 @@ exports.delete = async (req, res, next) => {
   try {
     const existing = await db('jadwal_kegiatan').where({ id: req.params.id }).first();
     if (!existing) return res_.notFound(res, 'Jadwal tidak ditemukan');
-    // Cek ada kunjungan
     const [{ count }] = await db('kunjungan').where({ jadwal_id: req.params.id }).count('id as count');
     if (parseInt(count) > 0) return res_.error(res, `Tidak dapat menghapus jadwal yang sudah memiliki ${count} kunjungan`, 409);
     await db('jadwal_kegiatan').where({ id: req.params.id }).del();
@@ -145,10 +156,11 @@ exports.dashboard = async (req, res, next) => {
       .whereRaw(`EXTRACT(MONTH FROM bulan) = ? AND EXTRACT(YEAR FROM bulan) = ?`, [bulan, tahun])
       .first();
 
+    // FIX: sama seperti getAll, pakai perbandingan ::date supaya konsisten
     const jadwalMendatang = await db('jadwal_kegiatan')
-      .where('tanggal', '>=', db.raw('CURRENT_DATE'))
+      .whereRaw(`tanggal::date >= CURRENT_DATE`)
       .orderBy('tanggal', 'asc').limit(3)
-      .select('id','tanggal','jam','lokasi','jenis_kegiatan','keterangan');
+      .select('id','tanggal','jam','lokasi','jenis_kegiatan','keterangan','dibuat_oleh');
 
     const wargaTidakTerverifikasi = await db('warga')
       .whereNull('verified_by').count('id as c').first();

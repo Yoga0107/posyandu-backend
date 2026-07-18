@@ -7,28 +7,52 @@ exports.getAll = async (req, res, next) => {
     const { page = 1, limit = 15, search, kategori, verified } = req.query;
     const offset = (page - 1) * limit;
 
-    let q = db('warga as w')
+    // ─── Buat base filter (WHERE clauses) ───
+    const buildFilters = (q) => {
+      if (req.user.role === 'warga') q = q.where('w.user_id', req.user.id);
+      if (kategori)  q = q.where('w.kategori', kategori);
+      if (search)    q = q.where(function() {
+        this.whereILike('u.nama', `%${search}%`).orWhere('w.nik', 'like', `%${search}%`);
+      });
+      if (verified !== undefined) {
+        q = verified === 'true'
+          ? q.whereNotNull('w.verified_by')
+          : q.whereNull('w.verified_by');
+      }
+      return q;
+    };
+
+    // ─── Query COUNT — terpisah, tanpa SELECT * ───
+    let countQ = db('warga as w')
+      .join('users as u', 'w.user_id', 'u.id')
+      .leftJoin('users as v', 'w.verified_by', 'v.id')
+      .countDistinct('w.id as count');
+    countQ = buildFilters(countQ);
+    const [{ count }] = await countQ;
+
+    // ─── Query DATA ───
+    let dataQ = db('warga as w')
       .join('users as u', 'w.user_id', 'u.id')
       .leftJoin('users as v', 'w.verified_by', 'v.id')
       .select(
-        'w.*',
+        'w.id', 'w.user_id', 'w.nik', 'w.alamat',
+        'w.tanggal_lahir', 'w.jenis_kelamin', 'w.kategori',
+        'w.nama_orang_tua', 'w.verified_by', 'w.verified_at',
+        'w.created_at', 'w.updated_at',
         'u.nama as nama_user', 'u.no_hp',
         'v.nama as nama_verifikator',
         db.raw(`DATE_PART('year', AGE(w.tanggal_lahir)) * 12 + DATE_PART('month', AGE(w.tanggal_lahir)) AS umur_bulan`),
         db.raw(`DATE_PART('year', AGE(w.tanggal_lahir)) AS umur_tahun`)
       );
+    dataQ = buildFilters(dataQ);
+    const data = await dataQ.orderBy('w.created_at', 'desc').limit(limit).offset(offset);
 
-    if (req.user.role === 'warga') {
-      q = q.where('w.user_id', req.user.id);
-    }
-    if (kategori)  q = q.where('w.kategori', kategori);
-    if (search)    q = q.whereILike('u.nama', `%${search}%`).orWhere('w.nik', 'like', `%${search}%`);
-    if (verified !== undefined) q = q.whereRaw(`w.verified_by IS ${verified === 'true' ? 'NOT NULL' : 'NULL'}`);
-
-    const [{ count }] = await q.clone().count('w.id as count');
-    const data = await q.orderBy('w.created_at', 'desc').limit(limit).offset(offset);
-
-    return res_.paginated(res, data, { total: parseInt(count), page: +page, limit: +limit, totalPages: Math.ceil(count / limit) });
+    return res_.paginated(res, data, {
+      total: parseInt(count),
+      page: +page,
+      limit: +limit,
+      totalPages: Math.ceil(parseInt(count) / limit),
+    });
   } catch (e) { next(e); }
 };
 
