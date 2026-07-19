@@ -37,6 +37,44 @@ exports.login = async (req, res, next) => {
   } catch (e) { next(e); }
 };
 
+/** POST /api/auth/register — Warga: daftar akun sendiri (self sign-up, role dipaksa 'warga') */
+exports.register = async (req, res, next) => {
+  try {
+    const { nama, no_hp, email, password } = req.body;
+    if (!nama || !no_hp || !password) {
+      return res_.error(res, 'Nama, No. HP, dan password wajib diisi', 400);
+    }
+    if (password.length < 6) {
+      return res_.error(res, 'Password minimal 6 karakter', 400);
+    }
+
+    const exists = await db('users').where('no_hp', no_hp).first();
+    if (exists) return res_.error(res, 'No. HP sudah terdaftar', 409);
+
+    if (email) {
+      const emailExists = await db('users').where('email', email).first();
+      if (emailExists) return res_.error(res, 'Email sudah terdaftar', 409);
+    }
+
+    const hashed = await bcrypt.hash(password, await bcrypt.genSalt(10));
+    const [user] = await db('users').insert({
+      nama,
+      no_hp,
+      email: email || null,
+      password_hash: hashed,
+      role: 'warga',      // self sign-up selalu jadi role 'warga'
+      is_active: true,    // langsung aktif, tidak perlu approval RW
+    }).returning('*');
+
+    // Auto-login setelah daftar
+    const { accessToken, refreshToken } = genTokens(user);
+    await db('users').where({ id: user.id }).update({ refresh_token: refreshToken, last_login: new Date() });
+
+    logger.info(`Register: ${user.no_hp} (warga)`);
+    return res_.created(res, { user: safe(user), accessToken, refreshToken }, 'Pendaftaran berhasil');
+  } catch (e) { next(e); }
+};
+
 /** POST /api/auth/refresh-token */
 exports.refreshToken = async (req, res, next) => {
   try {

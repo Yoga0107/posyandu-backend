@@ -14,6 +14,7 @@ const allAuth = authenticate;
 
 /* ─── AUTH ─── */
 router.post('/auth/login',                    authCtrl.login);
+router.post('/auth/register',                 authCtrl.register);
 router.post('/auth/refresh-token',            authCtrl.refreshToken);
 router.post('/auth/logout',       allAuth,    authCtrl.logout);
 router.get ('/auth/me',           allAuth,    authCtrl.getProfile);
