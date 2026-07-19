@@ -195,7 +195,7 @@ exports.laporanBulanan = async (req, res, next) => {
       .join('users as u', 'w.user_id', 'u.id')
       .where('pb.status_gizi', 'stunting')
       .whereRaw('EXTRACT(MONTH FROM j.tanggal) = ? AND EXTRACT(YEAR FROM j.tanggal) = ?', [bulan, tahun])
-      .select('u.nama', 'w.tanggal_lahir', 'pb.berat_badan_kg', 'pb.tinggi_badan_cm', 'j.tanggal');
+      .select(db.raw('COALESCE(w.nama, u.nama) as nama'), 'w.tanggal_lahir', 'pb.berat_badan_kg', 'pb.tinggi_badan_cm', 'j.tanggal');
 
     const detailHipertensi = await db('pemeriksaan_posbindu as pp')
       .join('kunjungan as k', 'pp.kunjungan_id', 'k.id')
@@ -204,7 +204,7 @@ exports.laporanBulanan = async (req, res, next) => {
       .join('users as u', 'w.user_id', 'u.id')
       .where('pp.status_tensi', 'like', 'hipertensi%')
       .whereRaw('EXTRACT(MONTH FROM j.tanggal) = ? AND EXTRACT(YEAR FROM j.tanggal) = ?', [bulan, tahun])
-      .select('u.nama', 'pp.tensi_sistol', 'pp.tensi_diastol', 'pp.status_tensi', 'pp.keluhan');
+      .select(db.raw('COALESCE(w.nama, u.nama) as nama'), 'pp.tensi_sistol', 'pp.tensi_diastol', 'pp.status_tensi', 'pp.keluhan');
 
     return res_.success(res, {
       periode: { bulan: parseInt(bulan), tahun: parseInt(tahun) },

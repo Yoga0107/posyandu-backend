@@ -12,7 +12,9 @@ exports.getAll = async (req, res, next) => {
       if (req.user.role === 'warga') q = q.where('w.user_id', req.user.id);
       if (kategori)  q = q.where('w.kategori', kategori);
       if (search)    q = q.where(function() {
-        this.whereILike('u.nama', `%${search}%`).orWhere('w.nik', 'like', `%${search}%`);
+        this.whereILike('w.nama', `%${search}%`)
+          .orWhereILike('u.nama', `%${search}%`)
+          .orWhere('w.nik', 'like', `%${search}%`);
       });
       if (verified !== undefined) {
         q = verified === 'true'
@@ -35,7 +37,7 @@ exports.getAll = async (req, res, next) => {
       .join('users as u', 'w.user_id', 'u.id')
       .leftJoin('users as v', 'w.verified_by', 'v.id')
       .select(
-        'w.id', 'w.user_id', 'w.nik', 'w.alamat',
+        'w.id', 'w.user_id', 'w.nik', 'w.alamat', 'w.nama',
         'w.tanggal_lahir', 'w.jenis_kelamin', 'w.kategori',
         'w.nama_orang_tua', 'w.verified_by', 'w.verified_at',
         'w.created_at', 'w.updated_at',
@@ -89,7 +91,13 @@ exports.getById = async (req, res, next) => {
 /** POST /api/warga — Warga: daftarkan diri/anak; Kader/RW: daftarkan untuk user tertentu */
 exports.create = async (req, res, next) => {
   try {
-    const { nik, alamat, tanggal_lahir, jenis_kelamin, kategori, nama_orang_tua, user_id } = req.body;
+    const { nama, nik, alamat, tanggal_lahir, jenis_kelamin, kategori, nama_orang_tua, user_id } = req.body;
+
+    // Wajib diisi: satu akun warga bisa mewakili lebih dari satu balita/lansia,
+    // jadi setiap entri butuh nama sendiri (tidak boleh ikut nama akun).
+    if (!nama || !nama.trim()) {
+      return res_.error(res, 'Nama balita/lansia wajib diisi', 400);
+    }
 
     const exists = await db('warga').where({ nik }).first();
     if (exists) return res_.error(res, 'NIK sudah terdaftar', 409);
@@ -97,7 +105,8 @@ exports.create = async (req, res, next) => {
     const owner = req.user.role === 'warga' ? req.user.id : (user_id || req.user.id);
 
     const [warga] = await db('warga').insert({
-      user_id: owner, nik, alamat, tanggal_lahir, jenis_kelamin, kategori: kategori || 'balita', nama_orang_tua,
+      user_id: owner, nama: nama.trim(), nik, alamat, tanggal_lahir, jenis_kelamin,
+      kategori: kategori || 'balita', nama_orang_tua,
     }).returning('*');
 
     return res_.created(res, { warga }, 'Data warga berhasil didaftarkan');
@@ -110,7 +119,7 @@ exports.update = async (req, res, next) => {
     const w = await db('warga').where({ id: req.params.id }).first();
     if (!w) return res_.notFound(res, 'Data warga tidak ditemukan');
     if (req.user.role === 'warga' && w.user_id !== req.user.id) return res_.forbidden(res);
-    const allowed = ['alamat', 'tanggal_lahir', 'jenis_kelamin', 'nama_orang_tua'];
+    const allowed = ['nama', 'alamat', 'tanggal_lahir', 'jenis_kelamin', 'nama_orang_tua'];
     if (['kader','rw'].includes(req.user.role)) allowed.push('nik', 'kategori');
     const data = {};
     allowed.forEach(k => { if (req.body[k] !== undefined) data[k] = req.body[k]; });

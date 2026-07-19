@@ -34,7 +34,7 @@ exports.getAll = async (req, res, next) => {
         'k.id', 'k.warga_id', 'k.jadwal_id', 'k.dicatat_oleh',
         'k.waktu_checkin', 'k.status_pmt', 'k.waktu_pmt',
         'k.created_at', 'k.updated_at',
-        'u.nama as nama_warga', 'w.kategori', 'w.tanggal_lahir',
+        db.raw('COALESCE(w.nama, u.nama) as nama_warga'), 'w.kategori', 'w.tanggal_lahir',
         'j.tanggal as tanggal_jadwal', 'j.jenis_kegiatan',
         'kdr.nama as nama_kader',
         db.raw('CASE WHEN pb.id IS NOT NULL THEN true ELSE false END AS sudah_diperiksa_balita'),
@@ -110,7 +110,7 @@ exports.statusHariIni = async (req, res, next) => {
       .where('k.jadwal_id', jadwal_id)
       .select(
         'k.id as kunjungan_id', 'k.waktu_checkin', 'k.status_pmt', 'k.waktu_pmt',
-        'w.id as warga_id', 'u.nama', 'w.kategori', 'w.tanggal_lahir',
+        'w.id as warga_id', db.raw('COALESCE(w.nama, u.nama) as nama'), 'w.kategori', 'w.tanggal_lahir',
         db.raw('CASE WHEN pb.id IS NOT NULL THEN true ELSE false END AS meja2_selesai'),
         db.raw('CASE WHEN pp.id IS NOT NULL THEN true ELSE false END AS meja3_selesai'),
         db.raw(`CASE WHEN k.status_pmt = 'sudah' THEN true ELSE false END AS meja4_selesai`),

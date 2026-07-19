@@ -69,6 +69,7 @@ exports.seed = async function (knex) {
   // ─── WARGA (profil anggota posyandu) ───
   const [balita1] = await knex('warga').insert({
     user_id: userWarga1.id,
+    nama: 'Muhammad Fajar',
     nik: '3271010101210001',
     alamat: 'Jl. Melati No. 5 RT 02/RW 05',
     tanggal_lahir: '2022-03-10',
@@ -81,6 +82,7 @@ exports.seed = async function (knex) {
 
   const [balita2] = await knex('warga').insert({
     user_id: userWarga2.id,
+    nama: 'Aisyah Putri',
     nik: '3271010101220002',
     alamat: 'Jl. Melati No. 7 RT 02/RW 05',
     tanggal_lahir: '2022-08-15',
@@ -93,6 +95,7 @@ exports.seed = async function (knex) {
 
   const [lansia1] = await knex('warga').insert({
     user_id: userWarga3.id,
+    nama: 'Bapak Slamet Riyadi',
     nik: '3271010101550003',
     alamat: 'Jl. Mawar No. 2 RT 01/RW 05',
     tanggal_lahir: '1958-06-20',
