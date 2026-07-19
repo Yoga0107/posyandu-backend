@@ -32,6 +32,7 @@ router.post ('/warga',            allAuth,           wargaCtrl.create);
 router.put  ('/warga/:id',        allAuth,           wargaCtrl.update);
 router.patch('/warga/:id/verify', allAuth, rwKader,  wargaCtrl.verify);
 router.get  ('/warga/:id/grafik', allAuth,           wargaCtrl.getGrafik);
+router.delete('/warga/:id',       allAuth, rwOnly,   wargaCtrl.remove);
 
 /* ─── JADWAL KEGIATAN ─── */
 router.get   ('/jadwal',          allAuth,           jadwalCtrl.getAll);

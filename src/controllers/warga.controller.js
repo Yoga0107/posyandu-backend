@@ -131,6 +131,16 @@ exports.verify = async (req, res, next) => {
   } catch (e) { next(e); }
 };
 
+/** DELETE /api/warga/:id — RW: hapus data warga (cascade ke kunjungan & pemeriksaan) */
+exports.remove = async (req, res, next) => {
+  try {
+    const w = await db('warga').where({ id: req.params.id }).first();
+    if (!w) return res_.notFound(res, 'Data warga tidak ditemukan');
+    await db('warga').where({ id: req.params.id }).del();
+    return res_.success(res, null, 'Data warga berhasil dihapus');
+  } catch (e) { next(e); }
+};
+
 /** GET /api/warga/:id/grafik — Data grafik tumbuh kembang / tensi */
 exports.getGrafik = async (req, res, next) => {
   try {
