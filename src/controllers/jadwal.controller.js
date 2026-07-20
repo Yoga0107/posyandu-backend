@@ -214,3 +214,77 @@ exports.laporanBulanan = async (req, res, next) => {
     });
   } catch (e) { next(e); }
 };
+
+/**
+ * GET /api/laporan/export/excel
+ * Export laporan rekap bulanan ke file .xlsx — datanya diambil langsung
+ * dari VIEW v_rekap_bulanan yang sudah ada (migration 20240101000006),
+ * tanpa query tambahan ke tabel lain.
+ *
+ * Query opsional:
+ *  - tahun: filter satu tahun tertentu (mis. ?tahun=2026). Tanpa parameter
+ *    ini, seluruh isi view (semua bulan yang tercatat) akan diexport.
+ */
+exports.exportExcel = async (req, res, next) => {
+  try {
+    const ExcelJS = require('exceljs');
+    const { tahun } = req.query;
+
+    let q = db('v_rekap_bulanan').select('*');
+    if (tahun) q = q.whereRaw('EXTRACT(YEAR FROM bulan) = ?', [tahun]);
+    const rows = await q.orderBy('bulan', 'desc');
+
+    const workbook = new ExcelJS.Workbook();
+    workbook.creator = 'Aplikasi Posyandu';
+    workbook.created = new Date();
+
+    const sheet = workbook.addWorksheet('Rekap Bulanan');
+
+    sheet.columns = [
+      { header: 'Bulan',                    key: 'bulan_label',            width: 16 },
+      { header: 'Jenis Kegiatan',           key: 'jenis_kegiatan_label',   width: 18 },
+      { header: 'Total Hadir',              key: 'total_hadir',            width: 12 },
+      { header: 'Total Terima PMT',         key: 'total_terima_pmt',       width: 16 },
+      { header: 'Diperiksa Balita',         key: 'total_diperiksa_balita', width: 15 },
+      { header: 'Balita Stunting',          key: 'balita_stunting',        width: 14 },
+      { header: 'Balita Normal',            key: 'balita_normal',          width: 13 },
+      { header: 'Balita Underweight',       key: 'balita_underweight',     width: 16 },
+      { header: 'Balita Dapat Vitamin A',   key: 'balita_vitamin_a',       width: 18 },
+      { header: 'Diperiksa Lansia',         key: 'total_diperiksa_lansia', width: 15 },
+      { header: 'Lansia Hipertensi',        key: 'lansia_hipertensi',      width: 15 },
+      { header: 'Lansia Tensi Normal',      key: 'lansia_normal_tensi',    width: 17 },
+      { header: 'Rata-rata BB Balita (kg)', key: 'rata_berat_balita',      width: 18 },
+      { header: 'Rata-rata TB Balita (cm)', key: 'rata_tinggi_balita',     width: 18 },
+      { header: 'Rata-rata Sistol',         key: 'rata_sistol',            width: 14 },
+      { header: 'Rata-rata Diastol',        key: 'rata_diastol',           width: 14 },
+    ];
+
+    sheet.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } };
+    sheet.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF2E7D32' } };
+    sheet.getRow(1).alignment = { vertical: 'middle', horizontal: 'center' };
+    sheet.views = [{ state: 'frozen', ySplit: 1 }];
+
+    const namaBulan = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+
+    rows.forEach((r) => {
+      const bulanDate = r.bulan ? new Date(r.bulan) : null;
+      sheet.addRow({
+        ...r,
+        bulan_label: bulanDate ? `${namaBulan[bulanDate.getMonth()]} ${bulanDate.getFullYear()}` : '-',
+        jenis_kegiatan_label: r.jenis_kegiatan === 'posyandu' ? 'Posyandu (Balita)' : 'Posbindu (Lansia)',
+      });
+    });
+
+    if (rows.length === 0) {
+      sheet.addRow({ bulan_label: 'Tidak ada data untuk periode ini' });
+      sheet.mergeCells(2, 1, 2, sheet.columns.length);
+    }
+
+    const filenameSuffix = tahun ? `_${tahun}` : '_semua';
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', `attachment; filename="rekap_bulanan${filenameSuffix}.xlsx"`);
+
+    await workbook.xlsx.write(res);
+    res.end();
+  } catch (e) { next(e); }
+};

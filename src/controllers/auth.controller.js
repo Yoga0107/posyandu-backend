@@ -128,12 +128,26 @@ exports.listUsers = async (req, res, next) => {
   try {
     const { role, search, page = 1, limit = 20 } = req.query;
     const offset = (page - 1) * limit;
-    let q = db('users').select('id','nama','email','no_hp','role','is_active','last_login','created_at');
-    if (role)   q = q.where('role', role);
-    if (search) q = q.where(b => b.whereILike('nama', `%${search}%`).orWhere('no_hp','like',`%${search}%`));
-    const [{ count }] = await q.clone().count('id as count');
-    const data = await q.orderBy('created_at','desc').limit(limit).offset(offset);
-    return res_.paginated(res, data, { total: parseInt(count), page: +page, limit: +limit, totalPages: Math.ceil(count/limit) });
+
+    // Filter dipisah dari SELECT supaya bisa dipakai ulang untuk query
+    // COUNT (tanpa ikut men-select kolom lain) maupun query DATA. Sebelumnya
+    // `.clone()` dipakai di atas query yang sudah punya `.select(...)`, jadi
+    // `.count()` menambah agregat ke kolom yang sudah di-select tanpa
+    // GROUP BY -> error dari PostgreSQL ("column must appear in GROUP BY").
+    const applyFilters = (qb) => {
+      if (role)   qb = qb.where('role', role);
+      if (search) qb = qb.where(b => b.whereILike('nama', `%${search}%`).orWhere('no_hp', 'like', `%${search}%`));
+      return qb;
+    };
+
+    const [{ count }] = await applyFilters(db('users')).count('id as count');
+    const data = await applyFilters(db('users'))
+      .select('id', 'nama', 'email', 'no_hp', 'role', 'is_active', 'last_login', 'created_at')
+      .orderBy('created_at', 'desc')
+      .limit(limit)
+      .offset(offset);
+
+    return res_.paginated(res, data, { total: parseInt(count), page: +page, limit: +limit, totalPages: Math.ceil(count / limit) });
   } catch (e) { next(e); }
 };
 

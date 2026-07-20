@@ -5,6 +5,8 @@ const cors = require('cors');
 const helmet = require('helmet');
 const morgan = require('morgan');
 const path = require('path');
+const swaggerUi = require('swagger-ui-express');
+const swaggerSpec = require('./config/swagger');
 
 const logger = require('./utils/logger');
 const db = require('./utils/db');
@@ -24,6 +26,7 @@ app.disable('etag');
 // Security
 app.use(
   helmet({
+    contentSecurityPolicy: false, // dimatikan supaya Swagger UI (/api-docs) bisa jalan (perlu inline script/style)
     crossOriginResourcePolicy: {
       policy: "cross-origin",
     },
@@ -85,6 +88,20 @@ app.get("/health", async (req, res) => {
   }
 });
 
+// API Documentation (Swagger UI)
+app.use(
+  "/api-docs",
+  swaggerUi.serve,
+  swaggerUi.setup(swaggerSpec, {
+    customSiteTitle: "POS Yandu API Docs",
+  })
+);
+// Ekspos spec mentah (berguna untuk import ke Postman/Insomnia)
+app.get("/api-docs.json", (req, res) => {
+  res.setHeader("Content-Type", "application/json");
+  res.send(swaggerSpec);
+});
+
 // API Routes
 app.use("/api", apiRoutes);
 
@@ -94,6 +111,7 @@ app.get("/", (req, res) => {
     message: "POS Yandu API",
     version: "2.0.0 (Ryan ERD)",
     health: "/health",
+    docs: "/api-docs",
   });
 });
 
