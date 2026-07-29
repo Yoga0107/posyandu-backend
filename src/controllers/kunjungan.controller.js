@@ -41,7 +41,8 @@ exports.getAll = async (req, res, next) => {
         'kdr.nama as nama_kader',
         db.raw('CASE WHEN pb.id IS NOT NULL THEN true ELSE false END AS sudah_diperiksa_balita'),
         db.raw('CASE WHEN pp.id IS NOT NULL THEN true ELSE false END AS sudah_diperiksa_posbindu'),
-        'pb.berat_badan_kg as bb', 'pb.tinggi_badan_cm as tb', 'pb.status_gizi',
+        'pb.berat_badan_kg as bb', 'pb.tinggi_badan_cm as tb',
+        db.raw('COALESCE(pb.status_gizi, pp.status_gizi) as status_gizi'),
         'pp.tensi_sistol', 'pp.tensi_diastol', 'pp.status_tensi'
       )
     ).orderBy('k.waktu_daftar', 'desc').limit(limit).offset(offset);
@@ -252,7 +253,7 @@ exports.statusHariIni = async (req, res, next) => {
         db.raw('CASE WHEN pb.id IS NOT NULL THEN true ELSE false END AS meja2_selesai'),
         db.raw('CASE WHEN pp.id IS NOT NULL THEN true ELSE false END AS meja3_selesai'),
         db.raw(`CASE WHEN k.status_pmt = 'sudah' THEN true ELSE false END AS meja4_selesai`),
-        'pb.status_gizi', 'pp.status_tensi'
+        'pb.status_gizi as status_gizi_balita', 'pp.status_gizi as status_gizi_lansia', 'pp.status_tensi'
       )
       .orderBy([
         // yang sudah check-in ('hadir') tampil lebih dulu urut waktu checkin,
@@ -262,9 +263,11 @@ exports.statusHariIni = async (req, res, next) => {
         { column: 'k.waktu_daftar', order: 'asc' },
       ]);
 
-    // Tambahkan nomor urut dan status meja 1-4
+    // Tambahkan nomor urut, status meja 1-4, dan gabungkan status_gizi
+    // (kolomnya beda tabel utk balita vs lansia, tapi frontend cukup lihat 1 field)
     const enriched = data.map((d, idx) => ({
       ...d,
+      status_gizi: d.status_gizi_balita || d.status_gizi_lansia,
       nomor_urut: idx + 1,
       sudah_checkin: d.status_kehadiran === 'hadir',
       // Meja 1: pendaftaran + checkin fisik oleh kader

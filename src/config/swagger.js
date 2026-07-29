@@ -131,9 +131,12 @@ const options = {
           type: 'object',
           properties: {
             kunjungan_id: { type: 'string', format: 'uuid' },
+            berat_badan_kg: { type: 'number', example: 62.5 },
+            tinggi_badan_cm: { type: 'number', example: 158, description: 'Wajib diisi — dipakai untuk hitung IMT/status gizi' },
             tensi_sistol: { type: 'integer', example: 120 },
             tensi_diastol: { type: 'integer', example: 80 },
-            status_tensi: { type: 'string', example: 'normal' },
+            status_tensi: { type: 'string', enum: ['normal', 'pra-hipertensi', 'hipertensi-1', 'hipertensi-2'] },
+            status_gizi: { type: 'string', enum: ['kurus-berat', 'kurus-ringan', 'normal', 'gemuk-ringan', 'gemuk-berat'], description: 'Dihitung dari IMT, khusus dewasa/lansia (beda perhitungan dari status_gizi balita)' },
             keluhan: { type: 'string', nullable: true },
           },
         },

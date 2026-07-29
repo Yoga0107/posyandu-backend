@@ -62,4 +62,31 @@ function hitungStatusTensi(sistol, diastol) {
   return { statusTensi, label };
 }
 
-module.exports = { hitungStatusGizi, hitungStatusTensi, hitungUmurBulan };
+/**
+ * Status Gizi Dewasa/Lansia — dihitung dari IMT (Indeks Massa Tubuh),
+ * BUKAN dari z-score WHO seperti balita (yang mengacu ke kurva
+ * pertumbuhan anak berdasarkan umur). Kategori mengikuti ambang batas
+ * IMT Kemenkes RI untuk orang dewasa:
+ *   < 17.0        : Kurus tingkat berat (kekurangan BB berat)
+ *   17.0 - 18.4   : Kurus tingkat ringan (kekurangan BB ringan)
+ *   18.5 - 25.0   : Normal
+ *   25.1 - 27.0   : Gemuk tingkat ringan (kelebihan BB ringan)
+ *   > 27.0        : Gemuk tingkat berat / obesitas
+ */
+function hitungIMT(beratBadanKg, tinggiBadanCm) {
+  const tinggiM = tinggiBadanCm / 100;
+  return beratBadanKg / (tinggiM * tinggiM);
+}
+
+function hitungStatusGiziDewasa(beratBadanKg, tinggiBadanCm) {
+  const imt = hitungIMT(beratBadanKg, tinggiBadanCm);
+  let statusGizi, label;
+  if (imt < 17.0)       { statusGizi = 'kurus-berat';  label = 'Kurus (Kekurangan BB Tingkat Berat)'; }
+  else if (imt < 18.5)  { statusGizi = 'kurus-ringan'; label = 'Kurus (Kekurangan BB Tingkat Ringan)'; }
+  else if (imt <= 25.0) { statusGizi = 'normal';       label = 'Normal'; }
+  else if (imt <= 27.0) { statusGizi = 'gemuk-ringan'; label = 'Gemuk (Kelebihan BB Tingkat Ringan)'; }
+  else                  { statusGizi = 'gemuk-berat';  label = 'Gemuk (Kelebihan BB Tingkat Berat/Obesitas)'; }
+  return { imt: parseFloat(imt.toFixed(1)), statusGizi, labelStatus: label };
+}
+
+module.exports = { hitungStatusGizi, hitungStatusTensi, hitungStatusGiziDewasa, hitungIMT, hitungUmurBulan };

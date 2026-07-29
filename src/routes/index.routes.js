@@ -854,24 +854,25 @@ router.put('/pemeriksaan/balita/:id', allAuth, rwKader, pemeriksaanCtrl.updateBa
  * /pemeriksaan/posbindu:
  *   post:
  *     tags: [Pemeriksaan]
- *     summary: Catat hasil pemeriksaan lansia/posbindu (status tensi dihitung otomatis) — Kader/RW
+ *     summary: Catat hasil pemeriksaan lansia/posbindu (status tensi & status gizi/IMT dihitung otomatis) — Kader/RW
  *     requestBody:
  *       required: true
  *       content:
  *         application/json:
  *           schema:
  *             type: object
- *             required: [kunjungan_id, berat_badan_kg, tensi_sistol, tensi_diastol]
+ *             required: [kunjungan_id, berat_badan_kg, tinggi_badan_cm, tensi_sistol, tensi_diastol]
  *             properties:
  *               kunjungan_id:       { type: string, format: uuid }
  *               berat_badan_kg:     { type: number }
+ *               tinggi_badan_cm:    { type: number, description: 'Wajib diisi — dipakai untuk hitung IMT/status gizi' }
  *               tensi_sistol:       { type: integer, example: 120 }
  *               tensi_diastol:      { type: integer, example: 80 }
  *               keluhan:            { type: string, nullable: true }
  *               faktor_risiko_ptm:  { type: string, nullable: true }
  *     responses:
- *       201: { description: 'Pemeriksaan posbindu berhasil disimpan, termasuk analisis status tensi' }
- *       400: { description: 'Kategori warga bukan lansia/posbindu' }
+ *       201: { description: 'Pemeriksaan posbindu berhasil disimpan, termasuk analisis status tensi & status gizi (IMT)' }
+ *       400: { description: 'Kategori warga bukan lansia/posbindu, atau tinggi badan belum diisi' }
  *       404: { description: 'Kunjungan tidak ditemukan' }
  *       409: { description: 'Pemeriksaan posbindu untuk kunjungan ini sudah ada' }
  */
@@ -882,7 +883,7 @@ router.post('/pemeriksaan/posbindu', allAuth, rwKader, pemeriksaanCtrl.createPos
  * /pemeriksaan/posbindu/{id}:
  *   put:
  *     tags: [Pemeriksaan]
- *     summary: Perbarui hasil pemeriksaan posbindu (status tensi dihitung ulang) — Kader/RW
+ *     summary: Perbarui hasil pemeriksaan posbindu (status tensi & status gizi dihitung ulang) — Kader/RW
  *     parameters:
  *       - in: path
  *         name: id

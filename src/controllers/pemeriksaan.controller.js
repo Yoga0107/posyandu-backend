@@ -1,6 +1,6 @@
 const db   = require('../utils/db');
 const res_ = require('../utils/response');
-const { hitungStatusGizi, hitungStatusTensi } = require('../utils/statusGizi');
+const { hitungStatusGizi, hitungStatusTensi, hitungStatusGiziDewasa } = require('../utils/statusGizi');
 
 // ─── PEMERIKSAAN BALITA ──────────────────────────────────────────────────────
 
@@ -86,7 +86,11 @@ exports.updateBalita = async (req, res, next) => {
 /** POST /api/pemeriksaan/posbindu — Kader: catat hasil periksa lansia */
 exports.createPosbindu = async (req, res, next) => {
   try {
-    const { kunjungan_id, berat_badan_kg, tensi_sistol, tensi_diastol, keluhan, faktor_risiko_ptm } = req.body;
+    const { kunjungan_id, berat_badan_kg, tinggi_badan_cm, tensi_sistol, tensi_diastol, keluhan, faktor_risiko_ptm } = req.body;
+
+    if (!tinggi_badan_cm) {
+      return res_.error(res, 'Tinggi badan wajib diisi untuk menghitung status gizi (IMT)', 400);
+    }
 
     const kunjungan = await db('kunjungan as k')
       .join('warga as w', 'k.warga_id', 'w.id')
@@ -102,17 +106,22 @@ exports.createPosbindu = async (req, res, next) => {
     const exists = await db('pemeriksaan_posbindu').where({ kunjungan_id }).first();
     if (exists) return res_.error(res, 'Pemeriksaan posbindu untuk kunjungan ini sudah ada', 409);
 
-    // Hitung status tensi otomatis
+    // Hitung status tensi & status gizi (IMT) otomatis — dua perhitungan
+    // yang terpisah dan independen: tensi dari sistol/diastol, gizi dari
+    // berat & tinggi badan (lihat catatan di utils/statusGizi.js).
     const hasilTensi = hitungStatusTensi(parseInt(tensi_sistol), parseInt(tensi_diastol));
+    const hasilGizi  = hitungStatusGiziDewasa(parseFloat(berat_badan_kg), parseFloat(tinggi_badan_cm));
 
     const [pemeriksaan] = await db('pemeriksaan_posbindu').insert({
       kunjungan_id,
       berat_badan_kg: parseFloat(berat_badan_kg),
+      tinggi_badan_cm: parseFloat(tinggi_badan_cm),
       tensi_sistol: parseInt(tensi_sistol),
       tensi_diastol: parseInt(tensi_diastol),
       keluhan: keluhan || null,
       faktor_risiko_ptm: faktor_risiko_ptm || null,
       status_tensi: hasilTensi.statusTensi,
+      status_gizi: hasilGizi.statusGizi,
       dicatat_oleh: req.user.id,
     }).returning('*');
 
@@ -121,6 +130,9 @@ exports.createPosbindu = async (req, res, next) => {
       analisis: {
         statusTensi: hasilTensi.statusTensi,
         label: hasilTensi.label,
+        imt: hasilGizi.imt,
+        statusGizi: hasilGizi.statusGizi,
+        labelGizi: hasilGizi.labelStatus,
       },
     }, 'Pemeriksaan posbindu berhasil disimpan');
   } catch (e) { next(e); }
@@ -136,11 +148,23 @@ exports.updatePosbindu = async (req, res, next) => {
     const diastol = req.body.tensi_diastol ? parseInt(req.body.tensi_diastol) : pp.tensi_diastol;
     const hasilTensi = hitungStatusTensi(sistol, diastol);
 
+    const berat  = req.body.berat_badan_kg   ? parseFloat(req.body.berat_badan_kg)   : pp.berat_badan_kg;
+    const tinggi = req.body.tinggi_badan_cm  ? parseFloat(req.body.tinggi_badan_cm)  : pp.tinggi_badan_cm;
+    const hasilGizi = tinggi ? hitungStatusGiziDewasa(berat, tinggi) : null;
+
     const [updated] = await db('pemeriksaan_posbindu')
       .where({ id: req.params.id })
-      .update({ ...req.body, status_tensi: hasilTensi.statusTensi, updated_at: new Date() })
+      .update({
+        ...req.body,
+        status_tensi: hasilTensi.statusTensi,
+        status_gizi: hasilGizi ? hasilGizi.statusGizi : pp.status_gizi,
+        updated_at: new Date(),
+      })
       .returning('*');
 
-    return res_.success(res, { pemeriksaan: updated, analisis: hasilTensi }, 'Pemeriksaan posbindu diperbarui');
+    return res_.success(res, {
+      pemeriksaan: updated,
+      analisis: { ...hasilTensi, imt: hasilGizi?.imt, statusGizi: hasilGizi?.statusGizi, labelGizi: hasilGizi?.labelStatus },
+    }, 'Pemeriksaan posbindu diperbarui');
   } catch (e) { next(e); }
 };

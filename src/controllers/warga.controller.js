@@ -79,7 +79,8 @@ exports.getById = async (req, res, next) => {
       .leftJoin('pemeriksaan_posbindu as pp', 'pp.kunjungan_id', 'k.id')
       .select('k.id', 'k.status_kehadiran', 'k.waktu_daftar', 'k.waktu_checkin', 'k.status_pmt',
         'j.tanggal', 'j.jenis_kegiatan',
-        'pb.berat_badan_kg as bb', 'pb.tinggi_badan_cm as tb', 'pb.status_gizi',
+        'pb.berat_badan_kg as bb', 'pb.tinggi_badan_cm as tb',
+        db.raw('COALESCE(pb.status_gizi, pp.status_gizi) as status_gizi'),
         'pp.tensi_sistol', 'pp.tensi_diastol', 'pp.status_tensi')
       .where('k.warga_id', req.params.id)
       .whereNot('k.status_kehadiran', 'batal')
@@ -207,7 +208,8 @@ exports.getGrafik = async (req, res, next) => {
         .join('kunjungan as k', 'pp.kunjungan_id', 'k.id')
         .join('jadwal_kegiatan as j', 'k.jadwal_id', 'j.id')
         .where('k.warga_id', req.params.id)
-        .select('j.tanggal', 'pp.tensi_sistol', 'pp.tensi_diastol', 'pp.status_tensi')
+        .select('j.tanggal', 'pp.berat_badan_kg', 'pp.tinggi_badan_cm', 'pp.status_gizi',
+          'pp.tensi_sistol', 'pp.tensi_diastol', 'pp.status_tensi')
         .orderBy('j.tanggal', 'asc');
       return res_.success(res, { kategori: 'lansia', grafik: data });
     }
