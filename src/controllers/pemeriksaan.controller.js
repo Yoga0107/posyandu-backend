@@ -16,6 +16,9 @@ exports.createBalita = async (req, res, next) => {
 
     if (!kunjungan) return res_.notFound(res, 'Kunjungan tidak ditemukan');
     if (kunjungan.kategori !== 'balita') return res_.error(res, 'Warga ini bukan kategori balita', 400);
+    if (kunjungan.status_kehadiran !== 'hadir') {
+      return res_.error(res, 'Warga belum check-in (Meja 1), belum bisa diperiksa', 400);
+    }
 
     // Cek sudah diperiksa
     const exists = await db('pemeriksaan_balita').where({ kunjungan_id }).first();
@@ -92,6 +95,9 @@ exports.createPosbindu = async (req, res, next) => {
 
     if (!kunjungan) return res_.notFound(res, 'Kunjungan tidak ditemukan');
     if (kunjungan.kategori !== 'lansia') return res_.error(res, 'Warga ini bukan kategori lansia/posbindu', 400);
+    if (kunjungan.status_kehadiran !== 'hadir') {
+      return res_.error(res, 'Warga belum check-in (Meja 1), belum bisa diperiksa', 400);
+    }
 
     const exists = await db('pemeriksaan_posbindu').where({ kunjungan_id }).first();
     if (exists) return res_.error(res, 'Pemeriksaan posbindu untuk kunjungan ini sudah ada', 409);

@@ -72,15 +72,17 @@ exports.getById = async (req, res, next) => {
     if (!warga) return res_.notFound(res, 'Data warga tidak ditemukan');
     if (req.user.role === 'warga' && warga.user_id !== req.user.id) return res_.forbidden(res);
 
-    // Riwayat kunjungan
+    // Riwayat kunjungan (exclude yang dibatalkan — bukan kunjungan sungguhan)
     const riwayat = await db('kunjungan as k')
       .join('jadwal_kegiatan as j', 'k.jadwal_id', 'j.id')
       .leftJoin('pemeriksaan_balita as pb', 'pb.kunjungan_id', 'k.id')
       .leftJoin('pemeriksaan_posbindu as pp', 'pp.kunjungan_id', 'k.id')
-      .select('k.id', 'k.waktu_checkin', 'k.status_pmt', 'j.tanggal', 'j.jenis_kegiatan',
+      .select('k.id', 'k.status_kehadiran', 'k.waktu_daftar', 'k.waktu_checkin', 'k.status_pmt',
+        'j.tanggal', 'j.jenis_kegiatan',
         'pb.berat_badan_kg as bb', 'pb.tinggi_badan_cm as tb', 'pb.status_gizi',
         'pp.tensi_sistol', 'pp.tensi_diastol', 'pp.status_tensi')
       .where('k.warga_id', req.params.id)
+      .whereNot('k.status_kehadiran', 'batal')
       .orderBy('j.tanggal', 'desc')
       .limit(20);
 
@@ -88,10 +90,19 @@ exports.getById = async (req, res, next) => {
   } catch (e) { next(e); }
 };
 
-/** POST /api/warga — Warga: daftarkan diri/anak; Kader/RW: daftarkan untuk user tertentu */
+/**
+ * POST /api/warga — Warga: daftarkan diri/anak; Kader/RW: daftarkan untuk user tertentu
+ *
+ * Mendukung alur "pendaftaran ke jadwal" dalam satu langkah: kalau body
+ * menyertakan `jadwal_id`, setelah data balita/lansia berhasil dibuat,
+ * langsung dibuatkan juga baris pendaftaran (kunjungan berstatus
+ * 'terdaftar') ke jadwal tsb — supaya warga tidak perlu isi formulir lalu
+ * pindah layar lagi untuk mendaftar. Kader nanti yang meng-check-in warga
+ * tsb saat benar-benar hadir di lokasi (lihat kunjungan.controller.js).
+ */
 exports.create = async (req, res, next) => {
   try {
-    const { nama, nik, alamat, tanggal_lahir, jenis_kelamin, kategori, nama_orang_tua, user_id } = req.body;
+    const { nama, nik, alamat, tanggal_lahir, jenis_kelamin, kategori, nama_orang_tua, user_id, jadwal_id } = req.body;
 
     // Wajib diisi: satu akun warga bisa mewakili lebih dari satu balita/lansia,
     // jadi setiap entri butuh nama sendiri (tidak boleh ikut nama akun).
@@ -102,6 +113,16 @@ exports.create = async (req, res, next) => {
     const exists = await db('warga').where({ nik }).first();
     if (exists) return res_.error(res, 'NIK sudah terdaftar', 409);
 
+    // Validasi jadwal lebih dulu (sebelum insert warga) supaya tidak ada
+    // data warga yang terlanjur tersimpan kalau jadwal_id ternyata invalid.
+    let jadwal = null;
+    if (jadwal_id) {
+      jadwal = await db('jadwal_kegiatan').where({ id: jadwal_id }).first();
+      if (!jadwal) return res_.notFound(res, 'Jadwal tidak ditemukan');
+      const sudahLewat = new Date(jadwal.tanggal) < new Date(new Date().toDateString());
+      if (sudahLewat) return res_.error(res, 'Jadwal ini sudah lewat, tidak bisa didaftari', 400);
+    }
+
     const owner = req.user.role === 'warga' ? req.user.id : (user_id || req.user.id);
 
     const [warga] = await db('warga').insert({
@@ -109,7 +130,23 @@ exports.create = async (req, res, next) => {
       kategori: kategori || 'balita', nama_orang_tua,
     }).returning('*');
 
-    return res_.created(res, { warga }, 'Data warga berhasil didaftarkan');
+    let pendaftaran = null;
+    if (jadwal) {
+      [pendaftaran] = await db('kunjungan').insert({
+        warga_id: warga.id, jadwal_id: jadwal.id,
+        status_kehadiran: 'terdaftar',
+        waktu_daftar: new Date(),
+        didaftarkan_oleh: req.user.id,
+        dicatat_oleh: null,
+        waktu_checkin: null,
+        status_pmt: 'belum',
+      }).returning('*');
+    }
+
+    return res_.created(res, { warga, pendaftaran },
+      pendaftaran
+        ? 'Data warga & pendaftaran ke jadwal berhasil disimpan'
+        : 'Data warga berhasil didaftarkan');
   } catch (e) { next(e); }
 };
 

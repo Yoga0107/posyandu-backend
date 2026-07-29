@@ -50,10 +50,13 @@ exports.getById = async (req, res, next) => {
 
     const menu = await db('menu_pmt').where({ jadwal_id: req.params.id });
 
+    // total_hadir hanya menghitung yang SUDAH check-in (status_kehadiran='hadir');
+    // total_terdaftar menghitung yang masih menunggu check-in.
     const [stats] = await db('kunjungan')
       .where({ jadwal_id: req.params.id })
       .select(
-        db.raw('COUNT(*) as total_hadir'),
+        db.raw(`COUNT(CASE WHEN status_kehadiran = 'hadir' THEN 1 END) as total_hadir`),
+        db.raw(`COUNT(CASE WHEN status_kehadiran = 'terdaftar' THEN 1 END) as total_terdaftar`),
         db.raw(`COUNT(CASE WHEN status_pmt = 'sudah' THEN 1 END) as total_pmt`)
       );
 
@@ -149,6 +152,7 @@ exports.dashboard = async (req, res, next) => {
 
     const [kunjunganBulanIni] = await db('kunjungan as k')
       .join('jadwal_kegiatan as j', 'k.jadwal_id', 'j.id')
+      .where('k.status_kehadiran', 'hadir')
       .whereRaw('EXTRACT(MONTH FROM j.tanggal) = ? AND EXTRACT(YEAR FROM j.tanggal) = ?', [bulan, tahun])
       .count('k.id as c');
 

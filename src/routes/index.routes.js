@@ -677,10 +677,45 @@ router.get('/kunjungan/hari-ini', allAuth, rwKader, kunjunganCtrl.statusHariIni)
 
 /**
  * @swagger
+ * /kunjungan/daftar:
+ *   post:
+ *     tags: [Kunjungan]
+ *     summary: Pendaftaran warga (lansia/balita) ke suatu jadwal — Warga (mandiri) / Kader/RW
+ *     description: >
+ *       Langkah pertama alur baru: warga mendaftar lebih dulu ke jadwal
+ *       yang tersedia (status 'terdaftar'). Belum menandai warga hadir —
+ *       kader yang akan meng-check-in warga tsb saat sudah berada di
+ *       lokasi lewat POST /kunjungan/checkin atau PATCH /kunjungan/{id}/checkin.
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [warga_id, jadwal_id]
+ *             properties:
+ *               warga_id:  { type: string, format: uuid }
+ *               jadwal_id: { type: string, format: uuid }
+ *     responses:
+ *       201: { description: 'Pendaftaran berhasil' }
+ *       400: { description: 'Data tidak lengkap, atau jadwal sudah lewat' }
+ *       403: { description: 'Warga mencoba mendaftarkan data warga milik akun lain' }
+ *       404: { description: 'Data warga atau jadwal tidak ditemukan' }
+ *       409: { description: 'Warga sudah terdaftar/checkin pada jadwal ini' }
+ */
+router.post('/kunjungan/daftar', allAuth, kunjunganCtrl.daftar);
+
+/**
+ * @swagger
  * /kunjungan/checkin:
  *   post:
  *     tags: [Kunjungan]
  *     summary: Check-in kehadiran warga pada suatu jadwal (Meja 1) — Kader/RW
+ *     description: >
+ *       Kalau warga sebelumnya sudah mendaftar (POST /kunjungan/daftar),
+ *       endpoint ini akan mengonfirmasi baris pendaftaran yang sama
+ *       menjadi 'hadir'. Kalau warga belum pernah mendaftar (walk-in),
+ *       baris kunjungan baru langsung dibuat berstatus 'hadir'.
  *     requestBody:
  *       required: true
  *       content:
@@ -698,6 +733,45 @@ router.get('/kunjungan/hari-ini', allAuth, rwKader, kunjunganCtrl.statusHariIni)
  *       409: { description: 'Warga sudah check-in pada jadwal ini' }
  */
 router.post('/kunjungan/checkin', allAuth, rwKader, kunjunganCtrl.checkin);
+
+/**
+ * @swagger
+ * /kunjungan/{id}/checkin:
+ *   patch:
+ *     tags: [Kunjungan]
+ *     summary: Konfirmasi kehadiran (check-in) untuk satu pendaftaran tertentu — Kader/RW
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: string, format: uuid }
+ *         description: ID kunjungan/pendaftaran
+ *     responses:
+ *       200: { description: 'Check-in berhasil' }
+ *       400: { description: 'Warga sudah check-in sebelumnya' }
+ *       404: { description: 'Data pendaftaran tidak ditemukan' }
+ */
+router.patch('/kunjungan/:id/checkin', allAuth, rwKader, kunjunganCtrl.checkinById);
+
+/**
+ * @swagger
+ * /kunjungan/{id}/batal:
+ *   patch:
+ *     tags: [Kunjungan]
+ *     summary: Batalkan pendaftaran (sebelum check-in) — Warga (miliknya sendiri) / Kader/RW
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: string, format: uuid }
+ *         description: ID kunjungan/pendaftaran
+ *     responses:
+ *       200: { description: 'Pendaftaran dibatalkan' }
+ *       400: { description: 'Tidak dapat membatalkan, warga sudah check-in' }
+ *       403: { description: 'Bukan pendaftaran milik akun ini' }
+ *       404: { description: 'Data pendaftaran tidak ditemukan' }
+ */
+router.patch('/kunjungan/:id/batal', allAuth, kunjunganCtrl.batalkan);
 
 /**
  * @swagger
